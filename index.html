@@ -14,6 +14,7 @@
       --gm-blue: #1a73e8;
       --gm-blue-dark: #174ea6;
       --gm-green: #137333;
+      --gm-viewer-gps: #0f9d58;
       --gm-text: #202124;
       --gm-sub: #5f6368;
       --gm-border: #dadce0;
@@ -39,7 +40,7 @@
       flex: 1; min-width: 120px; border: 1px solid var(--gm-border); border-radius: 10px;
       padding: 8px 10px; font-size: 13px; color: var(--gm-text); background: #fff;
     }
-    .row select { flex: 0 0 auto; min-width: 88px; }
+    .row select { flex: 0 0 auto; min-width: 96px; }
 
     .btn {
       border: none; border-radius: 999px; padding: 8px 12px; font-size: 12px;
@@ -48,6 +49,8 @@
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: var(--gm-blue); color: #fff; }
     .btn-secondary { background: #f1f3f4; color: var(--gm-text); }
+    .btn-pin { background: #e8f0fe; color: #174ea6; border: 1px solid #c2d7fa; }
+    .btn-mail { background: #3c4043; color: #fff; }
     .btn-wa { background: #25d366; color: #fff; }
     .mode-pill {
       font-size: 11px; padding: 4px 10px; border-radius: 999px;
@@ -55,7 +58,7 @@
     }
 
     .fab-stack {
-      position: fixed; right: 12px; bottom: 158px; z-index: 950;
+      position: fixed; right: 12px; bottom: 178px; z-index: 950;
       display: flex; flex-direction: column; gap: 8px;
     }
     .fab {
@@ -68,12 +71,13 @@
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
       background: var(--gm-surface); border-radius: 22px 22px 0 0;
       box-shadow: 0 -4px 22px rgba(0, 0, 0, 0.14); padding: 10px 16px 22px;
-      display: flex; flex-direction: column; gap: 8px;
+      display: flex; flex-direction: column; gap: 6px;
     }
     .handle { width: 38px; height: 4px; border-radius: 999px; background: #dadce0; margin: 0 auto 2px; }
     .eta { font-size: 21px; font-weight: 700; color: var(--gm-green); }
     .meta { font-size: 13px; color: var(--gm-sub); }
     .addr-line { font-size: 12px; color: #3c4043; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rel-line { font-size: 12px; font-weight: 600; color: var(--gm-blue-dark); }
 
     .live-marker { position: relative; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
     .live-pulse {
@@ -90,6 +94,11 @@
       position: relative; width: 16px; height: 16px; border-radius: 50%;
       background: var(--gm-blue); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
     }
+    .viewer-gps-dot {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: var(--gm-viewer-gps); border: 3px solid #fff;
+      box-shadow: 0 0 0 5px rgba(15, 157, 88, 0.22);
+    }
     .prev-dot {
       width: 12px; height: 12px; border-radius: 50%; background: #8ab4f8;
       border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
@@ -99,6 +108,21 @@
       border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); white-space: nowrap;
     }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, 0.42);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      width: 100%; max-width: 400px; background: #fff; border-radius: 20px;
+      padding: 16px; box-shadow: var(--gm-shadow); display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-card h3 { font-size: 16px; color: var(--gm-text); }
+    .modal-card input {
+      width: 100%; border: 1px solid var(--gm-border); border-radius: 12px;
+      padding: 10px 12px; font-size: 14px;
+    }
+
     @keyframes pulse {
       0% { transform: scale(0.75); opacity: 0.9; }
       100% { transform: scale(1.65); opacity: 0; }
@@ -116,6 +140,7 @@
   <div class="top-panel" id="editorPanel">
     <div class="row">
       <span class="mode-pill" id="pickModeLabel">Clic carte : Position en direct</span>
+      <button class="btn btn-pin" id="hereAddrBtn">Je suis à l’adresse…</button>
       <button class="btn btn-secondary" id="togglePickMode">Changer cible</button>
       <button class="btn btn-secondary" id="layerBtn">Satellite</button>
       <button class="btn btn-secondary" id="resetBtn">Effacer</button>
@@ -128,6 +153,7 @@
     <div class="row">
       <select id="modeSelect" title="Mode de trajet">
         <option value="driving">Voiture</option>
+        <option value="tgv">Train (TGV)</option>
         <option value="cycling">Vélo</option>
         <option value="walking">À pied</option>
       </select>
@@ -157,22 +183,40 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="min-width:0;flex:1;">
         <div class="eta" id="etaText">Choisissez un point</div>
-        <div class="meta" id="metaText">Sans GPS • Aucun lieu figé</div>
+        <div class="meta" id="metaText">Sans GPS émetteur • Aucun lieu figé</div>
         <div class="addr-line" id="liveAddrText"></div>
+        <div class="rel-line" id="viewerRelText"></div>
       </div>
       <div class="row" style="flex-wrap:nowrap;">
         <button class="btn btn-primary" id="simBtn" disabled>Simuler</button>
+        <button class="btn btn-secondary" id="compareBtn" style="display:none;">Moi / Eux</button>
+        <button class="btn btn-mail" id="mailBtn">Mail</button>
         <button class="btn btn-wa" id="waBtn">WhatsApp</button>
       </div>
     </div>
   </div>
 
+  <div class="modal-backdrop" id="addrModal">
+    <div class="modal-card">
+      <h3>Je suis à l’adresse…</h3>
+      <p style="font-size:12px;color:#5f6368;">Saisissez l'adresse à afficher chez le destinataire comme votre point à l’instant T (sans GPS).</p>
+      <input id="modalAddrInput" placeholder="Ex. : 14 Rue de Paris, 92600 Asnières-sur-Seine" />
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn btn-secondary" id="cancelAddrBtn">Annuler</button>
+        <button class="btn btn-primary" id="confirmAddrBtn">Publier à l’instant T</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <!-- Optionnel : décommentez Firebase Firestore compat pour synchroniser 2 téléphones différents
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  -->
   <script>
+    const MODE_CONFIG = {
+      walking: { label: "À pied", avgKmh: 5, tickFactor: 0.4 },
+      cycling: { label: "Vélo", avgKmh: 18, tickFactor: 1.0 },
+      driving: { label: "Voiture", avgKmh: 65, tickFactor: 2.4 },
+      tgv:     { label: "Train (TGV)", avgKmh: 260, tickFactor: 7.5 }
+    };
+
     const manifestObj = {
       name: "PinPoint",
       short_name: "PinPoint",
@@ -195,7 +239,7 @@
     const params = new URLSearchParams(location.search);
     const sessionId = params.get("s") || Math.random().toString(36).slice(2, 8);
     const isViewer = params.get("view") === "live";
-    const urlMode = ["driving", "cycling", "walking"].includes(params.get("mode")) ? params.get("mode") : "driving";
+    const urlMode = Object.keys(MODE_CONFIG).includes(params.get("mode")) ? params.get("mode") : "driving";
     const urlSpeed = [1, 5, 10, 20].includes(Number(params.get("speed"))) ? Number(params.get("speed")) : 10;
     const urlTrail = params.get("trail") !== "0";
     const urlEta = params.get("eta") !== "0";
@@ -211,6 +255,7 @@
       document.getElementById("editorPanel").style.display = "none";
       document.getElementById("viewerBanner").style.display = "flex";
       document.getElementById("simBtn").style.display = "none";
+      document.getElementById("compareBtn").style.display = "inline-block";
     } else {
       document.getElementById("modeSelect").value = urlMode;
       document.getElementById("speedSelect").value = String(urlSpeed);
@@ -248,6 +293,7 @@
     document.getElementById("zoomOutBtn").onclick = () => map.zoomOut();
 
     const prevIcon = L.divIcon({ className: "", html: '<div class="prev-dot"></div>', iconSize: [12, 12] });
+    const viewerGpsIcon = L.divIcon({ className: "", html: '<div class="viewer-gps-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
 
     let state = {
       origin: null,
@@ -266,11 +312,34 @@
       trail: urlTrail,
       eta: urlEta,
       src: urlSrc,
+      pinAtTime: null,
       updatedAt: Date.now()
     };
 
-    let liveMarker = null, prevMarker = null, trailLine = null, routeHalo = null, routeLine = null, destMarker = null, bubbleMarker = null;
+    let viewerGpsPos = null;
+    let viewerGpsAccuracy = 30;
+    let liveMarker = null, accuracyCircle = null, prevMarker = null, trailLine = null, routeHalo = null, routeLine = null, destMarker = null, bubbleMarker = null;
+    let viewerMarker = null, viewerCircle = null, compareLine = null;
     const channel = new BroadcastChannel("pinpoint_" + sessionId);
+
+    function formatTimeHM(ts) {
+      return new Date(ts || Date.now()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function haversineKm(a, b) {
+      const R = 6371;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(b[0] - a[0]);
+      const dLon = toRad(b[1] - a[1]);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    function compassDirection(from, to) {
+      const deg = computeHeading(from, to);
+      const dirs = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+      return dirs[Math.round(deg / 45) % 8];
+    }
 
     function computeHeading(a, b) {
       if (!a || !b) return 0;
@@ -278,6 +347,23 @@
       const y = Math.sin(toRad(b[1] - a[1])) * Math.cos(toRad(b[0]));
       const x = Math.cos(toRad(a[0])) * Math.sin(toRad(b[0])) - Math.sin(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.cos(toRad(b[1] - a[1]));
       return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    }
+
+    function buildRailCorridor(from, to, steps = 120) {
+      const coords = [];
+      const midLat = (from[0] + to[0]) / 2;
+      const midLng = (from[1] + to[1]) / 2;
+      const dLat = to[0] - from[0];
+      const dLng = to[1] - from[1];
+      const ctrlLat = midLat - dLng * 0.08;
+      const ctrlLng = midLng + dLat * 0.08;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const lat = (1 - t) ** 2 * from[0] + 2 * (1 - t) * t * ctrlLat + t ** 2 * to[0];
+        const lng = (1 - t) ** 2 * from[1] + 2 * (1 - t) * t * ctrlLng + t ** 2 * to[1];
+        coords.push([lat, lng]);
+      }
+      return coords;
     }
 
     function makeLiveIcon(deg) {
@@ -312,8 +398,21 @@
 
     async function computeRoute(from, to) {
       if (!from || !to) return;
-      const profile = state.mode || "driving";
-      const url = `https://router.project-osrm.org/route/v1/${profile}/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
+      const mode = MODE_CONFIG[state.mode] ? state.mode : "driving";
+      if (mode === "tgv") {
+        const coords = buildRailCorridor(from, to, 140);
+        const distKm = haversineKm(from, to) * 1.12;
+        const durationSec = Math.max(120, (distKm / MODE_CONFIG.tgv.avgKmh) * 3600 + 420);
+        state.coords = coords;
+        state.totalDurationSec = durationSec;
+        state.durationSec = durationSec;
+        state.distanceKm = distKm;
+        state.simIndex = 0;
+        state.headingDeg = computeHeading(coords[0], coords[Math.min(5, coords.length - 1)]);
+        return;
+      }
+
+      const url = `https://router.project-osrm.org/route/v1/${mode}/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.routes && data.routes[0]) {
@@ -330,24 +429,41 @@
     }
 
     function clearLayers() {
-      [liveMarker, prevMarker, trailLine, routeHalo, routeLine, destMarker, bubbleMarker].forEach((l) => {
+      [liveMarker, accuracyCircle, prevMarker, trailLine, routeHalo, routeLine, destMarker, bubbleMarker, viewerMarker, viewerCircle, compareLine].forEach((l) => {
         if (l) map.removeLayer(l);
       });
-      liveMarker = prevMarker = trailLine = routeHalo = routeLine = destMarker = bubbleMarker = null;
+      liveMarker = accuracyCircle = prevMarker = trailLine = routeHalo = routeLine = destMarker = bubbleMarker = viewerMarker = viewerCircle = compareLine = null;
+    }
+
+    function fitComparisonBounds() {
+      const pts = [];
+      if (state.origin) pts.push(state.origin);
+      if (isViewer && viewerGpsPos) pts.push(viewerGpsPos);
+      if (pts.length >= 2) map.fitBounds(L.latLngBounds(pts), { padding: [90, 90] });
+      else if (pts.length === 1) map.setView(pts[0], 14);
     }
 
     function renderState(s) {
       state = { ...state, ...s };
       clearLayers();
 
+      const modeCfg = MODE_CONFIG[state.mode] || MODE_CONFIG.driving;
+      const isTgv = state.mode === "tgv";
+      const timeTag = formatTimeHM(state.pinAtTime || state.updatedAt);
+
       if (state.coords && state.coords.length > 1) {
-        routeHalo = L.polyline(state.coords, { color: "#174ea6", weight: 10, opacity: 0.35 }).addTo(map);
-        routeLine = L.polyline(state.coords, { color: "#1a73e8", weight: 6, opacity: 0.95 }).addTo(map);
+        routeHalo = L.polyline(state.coords, { color: isTgv ? "#0b57d0" : "#174ea6", weight: 10, opacity: 0.32 }).addTo(map);
+        routeLine = L.polyline(state.coords, {
+          color: "#1a73e8",
+          weight: 6,
+          opacity: 0.95,
+          dashArray: isTgv ? "12,8" : null
+        }).addTo(map);
         const mid = state.coords[Math.floor(state.coords.length / 2)];
         const minsRoute = Math.max(1, Math.round(state.durationSec / 60));
         bubbleMarker = L.marker(mid, {
           interactive: false,
-          icon: L.divIcon({ className: "", html: `<div class="route-bubble">${minsRoute} min</div>`, iconAnchor: [28, 12] })
+          icon: L.divIcon({ className: "", html: `<div class="route-bubble">${isTgv ? "🚄 " : ""}${minsRoute} min</div>`, iconAnchor: [34, 12] })
         }).addTo(map);
       }
 
@@ -357,13 +473,39 @@
       }
 
       if (state.origin) {
+        accuracyCircle = L.circle(state.origin, {
+          radius: state.pinAtTime ? 55 : 25,
+          color: "#1a73e8",
+          weight: 1,
+          fillColor: "#1a73e8",
+          fillOpacity: 0.12
+        }).addTo(map);
+
         liveMarker = L.marker(state.origin, { icon: makeLiveIcon(state.headingDeg || 0), draggable: !isViewer })
-          .addTo(map).bindTooltip(state.originLabel || "Position en direct");
+          .addTo(map).bindTooltip(`Position choisie • ${state.originLabel || "En direct"} (${timeTag})`);
         if (!isViewer) {
           liveMarker.on("dragend", (e) => {
             const p = e.target.getLatLng();
             setOrigin([p.lat, p.lng]);
           });
+        }
+      }
+
+      if (isViewer && viewerGpsPos) {
+        viewerCircle = L.circle(viewerGpsPos, {
+          radius: Math.max(20, Math.min(250, viewerGpsAccuracy || 30)),
+          color: "#0f9d58",
+          weight: 1,
+          fillColor: "#0f9d58",
+          fillOpacity: 0.14
+        }).addTo(map);
+        viewerMarker = L.marker(viewerGpsPos, { icon: viewerGpsIcon }).addTo(map).bindTooltip("Votre position (GPS)");
+        if (state.origin) {
+          compareLine = L.polyline([viewerGpsPos, state.origin], {
+            color: "#0f9d58",
+            weight: 3,
+            dashArray: "5,7"
+          }).addTo(map);
         }
       }
 
@@ -388,23 +530,35 @@
         document.getElementById("simBtn").disabled = !(state.coords && state.coords.length > 1);
       }
 
+      const relEl = document.getElementById("viewerRelText");
+      if (isViewer && state.origin && viewerGpsPos) {
+        const distKm = haversineKm(viewerGpsPos, state.origin);
+        const dir = compassDirection(viewerGpsPos, state.origin);
+        const distText = distKm < 1 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`;
+        relEl.textContent = `🟢 Vous (GPS) ↔ 🔵 Position choisie : ${distText} (${dir})`;
+      } else if (isViewer && state.origin) {
+        relEl.textContent = "En attente de votre position GPS pour comparer…";
+      } else {
+        relEl.textContent = "";
+      }
+
       if (state.origin && state.dest && state.durationSec > 0) {
         const mins = Math.max(1, Math.round(state.durationSec / 60));
         const etaStr = new Date(Date.now() + state.durationSec * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-        document.getElementById("etaText").textContent = state.eta !== false ? `${mins} min` : "En direct";
+        document.getElementById("etaText").textContent = state.eta !== false ? `${mins} min` : `À ${timeTag}`;
         document.getElementById("metaText").textContent =
-          `${state.distanceKm.toFixed(1)} km${state.eta !== false ? ` • Arrivée estimée ${etaStr}` : ""} • Sans GPS`;
-        document.getElementById("liveAddrText").textContent = state.originLabel ? `📍 ${state.originLabel}` : "";
+          `${modeCfg.label} • ${state.distanceKm.toFixed(1)} km${state.eta !== false ? ` • Arrivée ${etaStr}` : ""} • Instant T ${timeTag}`;
+        document.getElementById("liveAddrText").textContent = state.originLabel ? `📍 ${state.originLabel} (${timeTag})` : "";
         document.getElementById("viewerBannerText").textContent =
-          `${state.originLabel || "En direct"} → ${state.destLabel || "Destination"}`;
+          `${isTgv ? "🚄 " : ""}À ${timeTag} : ${state.originLabel || "En direct"}${state.destLabel ? ` → ${state.destLabel}` : ""}`;
       } else if (state.origin) {
-        document.getElementById("etaText").textContent = "Position définie";
-        document.getElementById("metaText").textContent = "Cliquez sur une destination pour tracer l'itinéraire";
+        document.getElementById("etaText").textContent = `Position à ${timeTag}`;
+        document.getElementById("metaText").textContent = "Point affiché comme position à l’instant T (sans GPS émetteur)";
         document.getElementById("liveAddrText").textContent = state.originLabel ? `📍 ${state.originLabel}` : "";
-        document.getElementById("viewerBannerText").textContent = `Position : ${state.originLabel || "En direct"}`;
+        document.getElementById("viewerBannerText").textContent = `📍 ${state.originLabel || "En direct"} • Instant T ${timeTag}`;
       } else {
         document.getElementById("etaText").textContent = "Choisissez un point";
-        document.getElementById("metaText").textContent = "Cliquez sur la carte ou recherchez une adresse";
+        document.getElementById("metaText").textContent = "Cliquez sur la carte ou utilisez « Je suis à l’adresse… »";
         document.getElementById("liveAddrText").textContent = "";
       }
     }
@@ -418,12 +572,36 @@
       }
     }
 
-    async function setOrigin(pt, knownLabel) {
+    function buildShareUrl() {
+      return `${location.origin}${location.pathname}?s=${encodeURIComponent(sessionId)}&view=live&mode=${state.mode}&speed=${state.speed}&trail=${state.trail ? 1 : 0}&eta=${state.eta ? 1 : 0}&src=${state.src}`;
+    }
+
+    function buildShareMessage() {
+      const modeCfg = MODE_CONFIG[state.mode] || MODE_CONFIG.driving;
+      const shareUrl = buildShareUrl();
+      const timeTag = formatTimeHM(state.pinAtTime || state.updatedAt);
+      const lines = [
+        `Suis ma position à l’instant T (${timeTag}, ${modeCfg.label}) :`,
+        shareUrl
+      ];
+      if (state.originLabel) lines.push(`Adresse actuelle : ${state.originLabel}`);
+      if (state.destLabel) lines.push(`Destination : ${state.destLabel}`);
+      if (state.eta !== false && state.durationSec > 0) {
+        const mins = Math.max(1, Math.round(state.durationSec / 60));
+        const etaStr = new Date(Date.now() + state.durationSec * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        lines.push(`Estimation : ${mins} min (${state.distanceKm.toFixed(1)} km, arrivée ~${etaStr})`);
+      }
+      return lines.join("\n");
+    }
+
+    async function setOrigin(pt, knownLabel, markInstantT = false) {
       if (state.origin) state.headingDeg = computeHeading(state.origin, pt);
       state.prevPos = state.origin;
       state.origin = pt;
       state.originLabel = knownLabel || await reverseGeocode(pt[0], pt[1]);
+      state.pinAtTime = markInstantT ? Date.now() : null;
       if (state.dest) await computeRoute(state.origin, state.dest);
+      map.setView(pt, Math.max(map.getZoom(), 15));
       renderState(state);
       broadcast();
     }
@@ -436,6 +614,24 @@
       broadcast();
     }
 
+    const addrModal = document.getElementById("addrModal");
+    const modalAddrInput = document.getElementById("modalAddrInput");
+    document.getElementById("hereAddrBtn").onclick = () => {
+      modalAddrInput.value = document.getElementById("originInput").value || state.originLabel || "";
+      addrModal.style.display = "flex";
+      modalAddrInput.focus();
+    };
+    document.getElementById("cancelAddrBtn").onclick = () => { addrModal.style.display = "none"; };
+    document.getElementById("confirmAddrBtn").onclick = async () => {
+      const q = modalAddrInput.value.trim();
+      if (!q) return;
+      const found = await geocode(q);
+      addrModal.style.display = "none";
+      if (found) {
+        await setOrigin(found.pos, found.label, true);
+      }
+    };
+
     let pickDest = false;
     document.getElementById("togglePickMode").onclick = () => {
       pickDest = !pickDest;
@@ -446,17 +642,24 @@
       state = {
         ...state,
         origin: null, originLabel: "", prevPos: null, dest: null, destLabel: "",
-        coords: [], totalDurationSec: 0, durationSec: 0, distanceKm: 0, simIndex: 0
+        coords: [], totalDurationSec: 0, durationSec: 0, distanceKm: 0, simIndex: 0, pinAtTime: null
       };
       renderState(state);
       broadcast();
     };
 
     document.getElementById("fitBtn").onclick = () => {
-      if (state.origin && state.dest) map.fitBounds(L.latLngBounds([state.origin, state.dest]), { padding: [90, 90] });
-      else if (state.origin) map.setView(state.origin, 14);
-      else if (state.dest) map.setView(state.dest, 14);
+      if (isViewer && viewerGpsPos && state.origin) {
+        fitComparisonBounds();
+      } else if (state.origin && state.dest) {
+        map.fitBounds(L.latLngBounds([state.origin, state.dest]), { padding: [90, 90] });
+      } else if (state.origin) {
+        map.setView(state.origin, 14);
+      } else if (state.dest) {
+        map.setView(state.dest, 14);
+      }
     };
+    document.getElementById("compareBtn").onclick = fitComparisonBounds;
 
     document.getElementById("modeSelect").onchange = async (e) => {
       state.mode = e.target.value;
@@ -485,6 +688,7 @@
         state.prevPos = state.origin;
         state.origin = o.pos;
         state.originLabel = o.label;
+        state.pinAtTime = Date.now();
       }
       if (d) { state.dest = d.pos; state.destLabel = d.label; }
       if (state.origin && state.dest) {
@@ -507,15 +711,17 @@
       if (!state.coords || state.coords.length < 2) return;
       document.getElementById("simBtn").textContent = "Pause";
       simTimer = setInterval(async () => {
-        const step = Math.max(1, Math.round(state.speed / 2.5));
+        const modeCfg = MODE_CONFIG[state.mode] || MODE_CONFIG.driving;
+        const step = Math.max(1, Math.round((state.speed / 10) * modeCfg.tickFactor * 2));
         state.simIndex = Math.min(state.coords.length - 1, state.simIndex + step);
         const nextPt = state.coords[state.simIndex];
         if (state.origin) state.headingDeg = computeHeading(state.origin, nextPt);
         state.prevPos = state.origin;
         state.origin = nextPt;
+        state.pinAtTime = Date.now();
         const ratio = Math.max(0, 1 - state.simIndex / state.coords.length);
         state.durationSec = state.totalDurationSec * ratio;
-        if (state.simIndex % 8 === 0) {
+        if (state.simIndex % 12 === 0) {
           state.originLabel = await reverseGeocode(nextPt[0], nextPt[1]);
         }
         renderState(state);
@@ -527,11 +733,37 @@
       }, 1500);
     };
 
+    document.getElementById("mailBtn").onclick = () => {
+      const subject = encodeURIComponent(
+        state.originLabel ? `Position à l’instant T : ${state.originLabel}` : "Position en direct PinPoint"
+      );
+      const body = encodeURIComponent(buildShareMessage());
+      location.href = `mailto:?subject=${subject}&body=${body}`;
+    };
+
     document.getElementById("waBtn").onclick = () => {
-      const shareUrl = `${location.origin}${location.pathname}?s=${encodeURIComponent(sessionId)}&view=live&mode=${state.mode}&speed=${state.speed}&trail=${state.trail ? 1 : 0}&eta=${state.eta ? 1 : 0}&src=${state.src}`;
-      const text = encodeURIComponent(`Suis ma position en direct : ${shareUrl}`);
+      const text = encodeURIComponent(buildShareMessage());
       window.open(`https://wa.me/?text=${text}`, "_blank");
     };
+
+    if (isViewer && "geolocation" in navigator) {
+      let firstFitDone = false;
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          viewerGpsPos = [pos.coords.latitude, pos.coords.longitude];
+          viewerGpsAccuracy = pos.coords.accuracy || 30;
+          renderState(state);
+          if (!firstFitDone && state.origin) {
+            firstFitDone = true;
+            fitComparisonBounds();
+          }
+        },
+        () => {
+          document.getElementById("viewerRelText").textContent = "GPS destinataire refusé ou indisponible (HTTPS requis).";
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    }
 
     channel.onmessage = (ev) => renderState(ev.data);
     window.addEventListener("storage", (ev) => {
@@ -547,7 +779,9 @@
     if (cached) {
       const parsed = JSON.parse(cached);
       renderState(parsed);
-      if (parsed.origin && parsed.dest) map.fitBounds(L.latLngBounds([parsed.origin, parsed.dest]), { padding: [90, 90] });
+      if (!isViewer && parsed.origin && parsed.dest) {
+        map.fitBounds(L.latLngBounds([parsed.origin, parsed.dest]), { padding: [90, 90] });
+      }
     }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
