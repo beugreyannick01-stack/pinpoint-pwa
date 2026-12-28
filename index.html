@@ -173,7 +173,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   -->
   <script>
-    // Manifeste PWA intégré pour installation directe depuis un seul fichier
     const manifestObj = {
       name: "PinPoint",
       short_name: "PinPoint",
@@ -186,7 +185,6 @@
     document.getElementById("pwaManifest").href =
       "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifestObj));
 
-    // Optionnel : collez votre config Firestore ici pour activer la synchro inter-appareils
     const FIREBASE_CONFIG = null;
     let firestoreDoc = null;
     if (FIREBASE_CONFIG && window.firebase) {
@@ -221,7 +219,16 @@
     }
 
     const map = L.map("map", { zoomControl: false }).setView([48.8566, 2.3522], 12);
-    const streets = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(map);
+    const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    streets.on("tileerror", () => {
+      if (!streets._fallbackApplied) {
+        streets._fallbackApplied = true;
+        streets.setUrl("https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png");
+      }
+    });
     const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
     let satOn = false;
 
